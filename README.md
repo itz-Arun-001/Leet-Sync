@@ -16,7 +16,7 @@ A Python tool that automatically saves your **accepted LeetCode solutions** into
 - [Architecture](#architecture)
 - [Flow Diagrams](#flow-diagrams)
 - [Output Structure](#output-structure)
-- [Getting Started](#getting-started)
+- [Getting Started (Detailed Setup Guide)](#getting-started-detailed-setup-guide)
 - [Configuration](#configuration)
 - [Usage](#usage)
 - [Automating with a Scheduler](#automating-with-a-scheduler)
@@ -307,63 +307,157 @@ Identical code is never added twice.
 
 ---
 
-## Getting Started
+## Getting Started (Detailed Setup Guide)
+
+Follow these steps to set up the latest version of **LeetSync** from scratch.
 
 ### Prerequisites
 
-- **Python 3.8 or newer** (no extra packages needed)
-- **Git**, installed and configured with push access to your GitHub repo
-- A **LeetCode account** with some accepted submissions
-- A **GitHub repository** for your solutions, cloned locally
+- **Python 3.8 or newer** (`python --version` or `python3 --version`) — uses only the Python standard library; no `pip install` required.
+- **Git** (`git --version`) — configured with your name/email and push access to GitHub (Credential Manager, GitHub CLI `gh auth login`, or SSH key) so `git push` runs without prompting for a password.
+- A **LeetCode account** with at least one accepted submission.
+- A **GitHub repository** dedicated to storing your LeetCode solutions (separate from this `Leet-Sync` tool repo).
 
-### Step 1: Prepare your solutions repo
+---
 
-If you already have a repo, make sure it is connected to GitHub:
+### Step 1: Create and initialize your Solutions Repository
+
+Your synced solutions live in a **separate local Git repository** (referred to as `repo_dir` in `config.json`).
+
+1. Create a new empty repository on GitHub (for example, `leetcode-solutions`) — **do not** initialize it with a README if you plan to push from an existing local folder, or clone it directly if you created it with one.
+2. Set it up locally and make sure the `main` branch tracks `origin/main` (required so `leetsync.py`'s automated `git push` works without arguments):
+
+   **Option A — Clone an existing GitHub repo:**
+   ```bash
+   git clone https://github.com/<your-username>/<your-solutions-repo>.git
+   cd <your-solutions-repo>
+   git branch -M main
+   ```
+
+   **Option B — Initialize a brand-new local folder:**
+   ```bash
+   mkdir leet_solutions
+   cd leet_solutions
+   git init
+   git branch -M main
+   git remote add origin https://github.com/<your-username>/<your-solutions-repo>.git
+   git commit --allow-empty -m "Initialize solutions repository"
+   git push -u origin main
+   ```
+
+3. Verify your Git identity and remote are configured:
+   ```bash
+   git config user.name
+   git config user.email
+   git remote -v
+   ```
+   > **Tip:** Run a quick test `git push` manually once so your OS credential manager / SSH agent caches your GitHub login before running LeetSync automatically.
+
+---
+
+### Step 2: Clone Leet-Sync
+
+In a separate folder (outside your solutions repository), clone this tool:
 
 ```bash
-git remote -v
+git clone https://github.com/itz-Arun-001/Leet-Sync.git
+cd Leet-Sync
 ```
 
-If it is a brand new folder:
-
+Verify Python is available:
 ```bash
-git init
-git remote add origin https://github.com/<your-username>/<your-solutions-repo>.git
-git branch -M main
+python --version
 ```
 
-### Step 2: Get the tool
+---
 
+### Step 3: Create `config.json` from `config.example.json`
+
+Copy the provided template into `config.json` (in the same folder as `leetsync.py`):
+
+**Windows (PowerShell / CMD):**
+```powershell
+copy config.example.json config.json
+```
+
+**macOS / Linux:**
 ```bash
-git clone https://github.com/<your-username>/<leetsync-repo>.git
-cd <leetsync-repo>
+cp config.example.json config.json
 ```
 
-### Step 3: Create `config.json`
+> **Security:** This repository's `.gitignore` already excludes `config.json`, `.leetsync_state.json`, and `.readme_profile_cache.json`, so your tokens and local sync state will never be committed here.
 
-Create a file named `config.json` next to `leetsync.py`. See [Configuration](#configuration).
+---
 
-### Step 4: Protect your secrets
+### Step 4: Extract your LeetCode cookies and fill `config.json`
 
-Add these lines to the `.gitignore` of **both** this tool's repo and your solutions repo:
+1. Open [leetcode.com](https://leetcode.com) in **Chrome**, **Edge**, or **Firefox** and make sure you are signed in.
+2. Press `F12` (or right-click -> **Inspect**) to open DevTools.
+3. Navigate to your cookies:
+   - **Chrome / Edge:** **Application** tab -> **Storage** -> **Cookies** -> `https://leetcode.com`
+   - **Firefox:** **Storage** tab -> **Cookies** -> `https://leetcode.com`
+4. Locate **`LEETCODE_SESSION`** and copy its **Value** into `leetcode_session` in `config.json`.
+5. Locate **`csrftoken`** and copy its **Value** into `csrf_token` in `config.json`.
+6. Set `leetcode_username` to your exact LeetCode handle (from `https://leetcode.com/u/<username>/`) and `repo_dir` to the **absolute path** of your local solutions repo from Step 1.
 
+Example `config.json`:
+```json
+{
+  "leetcode_username": "your_leetcode_username",
+  "leetcode_session": "PASTE_LEETCODE_SESSION_COOKIE_HERE",
+  "csrf_token": "PASTE_CSRFTOKEN_COOKIE_HERE",
+  "repo_dir": "F:\\leet_solutions",
+  "poll_limit": 20,
+  "update_readme": true
+}
 ```
-config.json
-.leetsync_state.json
-.readme_profile_cache.json
-```
 
-### Step 5: Run it
+> **Windows path note:** Always use double backslashes (`F:\\leet_solutions`) or forward slashes (`F:/leet_solutions`) in JSON.
 
-```bash
-python leetsync.py
-```
+---
+
+### Step 5: First-time sync & verification
+
+Choose the command that matches your situation:
+
+- **If you want to import all past accepted submissions from LeetCode (recommended for first setup):**
+  ```bash
+  python leetsync.py --import-history
+  ```
+  This pages through your entire submission history, writes every accepted solution and problem `README.md`, builds the root stats `README.md`, and commits + pushes everything. Progress is saved every 15 submissions, so if it gets interrupted, simply run the same command again to resume.
+
+- **If you only want to sync your most recent accepted submissions:**
+  ```bash
+  python leetsync.py
+  ```
+
+- **If you already had solution folders from earlier (e.g. LeetHub) and only want to add missing problem `README.md` files:**
+  ```bash
+  python leetsync.py --backfill
+  ```
+
+- **To test or regenerate only the main `README.md` (with live stats & charts):**
+  ```bash
+  python leetsync.py --readme
+  ```
+  Or preview it locally without committing/pushing:
+  ```bash
+  python generate_readme.py
+  ```
+
+After your first run completes, open your solutions repository on GitHub and confirm your topic folders, problem READMEs, solution files, and main `README.md` are visible.
+
+---
+
+### Step 6: Automate (optional)
+
+Once verified manually, you can run `python leetsync.py` on a schedule (every 15–30 minutes) using **Windows Task Scheduler** or **cron** — see [Automating with a Scheduler](#automating-with-a-scheduler) below.
 
 ---
 
 ## Configuration
 
-Create `config.json` in the same folder as `leetsync.py`:
+Create `config.json` in the same folder as `leetsync.py` (see `config.example.json` for the starter template):
 
 ```json
 {
@@ -375,24 +469,16 @@ Create `config.json` in the same folder as `leetsync.py`:
 }
 ```
 
-| Key | Required | Description |
-|-----|----------|-------------|
-| `leetcode_username` | Yes | Your LeetCode username. |
-| `leetcode_session` | Yes | Value of the `LEETCODE_SESSION` cookie (used to download your code). |
-| `csrf_token` | Yes | Value of the `csrftoken` cookie. |
-| `repo_dir` | Yes | Path to your local solutions repo (must already be a Git repo with a GitHub remote). On Windows, use double backslashes. |
-| `poll_limit` | No | How many recent accepted submissions to check on a normal run. Default `20`. |
-| `update_readme` | No | Set to `false` to stop the main README from being rebuilt automatically. Default `true`. |
+| Key | Required | Default | Description |
+|-----|----------|---------|-------------|
+| `leetcode_username` | Yes | — | Your LeetCode username (case-sensitive handle from your profile URL). |
+| `leetcode_session` | Yes | — | Value of the `LEETCODE_SESSION` cookie (used to download your submission code and full history). |
+| `csrf_token` | Yes | — | Value of the `csrftoken` cookie. |
+| `repo_dir` | Yes | — | Absolute path to your local solutions Git repository (with an `origin` remote and upstream branch). |
+| `poll_limit` | No | `20` | Number of recent accepted submissions checked during a normal `python leetsync.py` run. |
+| `update_readme` | No | `true` | Set to `false` to skip automatic main `README.md` generation after syncing. |
 
-### How to get the cookies
-
-1. Log in to [leetcode.com](https://leetcode.com) in Chrome, Edge or Firefox.
-2. Press `F12` to open DevTools.
-3. Go to **Application** (Chrome/Edge) or **Storage** (Firefox), then **Cookies**, then `https://leetcode.com`.
-4. Copy the value of `LEETCODE_SESSION` into `leetcode_session`.
-5. Copy the value of `csrftoken` into `csrf_token`.
-
-> **Important:** The `LEETCODE_SESSION` cookie works like a password for your LeetCode account. Never share it, never commit it, and never post screenshots of it. It also expires after some days or weeks, and you will need to copy a fresh one when that happens.
+> **Important:** The `LEETCODE_SESSION` cookie works like a password for your LeetCode account. Never share it, never commit it, and never post screenshots of it. It expires periodically (days to weeks), at which point you only need to copy fresh `LEETCODE_SESSION` and `csrftoken` values into `config.json`.
 
 ---
 
@@ -444,12 +530,15 @@ Because LeetSync is safe to run repeatedly (it skips anything already processed)
 
 ### Windows Task Scheduler
 
-1. Open **Task Scheduler**, then **Create Basic Task**.
-2. Trigger: **Daily**, then edit it to **repeat every 30 minutes**.
-3. Action: **Start a program**
-   - Program: `python`
-   - Arguments: `leetsync.py`
-   - Start in: the folder containing `leetsync.py`
+1. Open **Task Scheduler**, then click **Create Task...** (or **Create Basic Task...**).
+2. **General tab:** Select **Run whether user is logged on or not** (optional, avoids popping up a console window) or use `pythonw.exe` below.
+3. **Triggers tab:** Click **New...** -> **Daily** -> check **Repeat task every:** `30 minutes` for a duration of `Indefinitely`.
+4. **Actions tab:** Click **New...** -> **Start a program**:
+   - **Program/script:** full path to Python (run `where python` in CMD to check, e.g. `C:\Users\<You>\AppData\Local\Programs\Python\Python312\python.exe`, or `pythonw.exe` to run silently)
+   - **Add arguments:** `leetsync.py`
+   - **Start in:** the full path to your `Leet-Sync` folder containing `leetsync.py` (e.g. `F:\leet_sync`)
+
+> **Note:** When run unattended by a scheduler, `leetsync.py` automatically skips the `Press Enter to close this window...` prompt.
 
 ### Linux / macOS (cron)
 
